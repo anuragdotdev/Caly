@@ -8,5 +8,11 @@
   },
   "permissions": [
     "storage"
-  ]
+  ],
+  "background": { "service_worker": "assets/background.js" },
+  "content_scripts": [{
+    "matches": ["https://leetcode.com/problems/*"],
+    "js": ["assets/leetcode.js"],
+    "run_at": "document_idle"
+  }]
 }

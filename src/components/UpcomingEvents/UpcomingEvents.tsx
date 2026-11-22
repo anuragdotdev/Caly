@@ -1,4 +1,5 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
+import { DashboardEmptyState, DashboardSectionActions, DashboardSectionHeader } from '../ui/DashboardSection';
 import type { EventItem } from '../../types';
 import { eventTypeLabel } from '../../types';
 import { monthAbbreviation } from '../../utils/dates';
@@ -13,34 +14,10 @@ interface UpcomingEventsProps {
 export function UpcomingEvents({ events, onAdd, onSelect, onDelete }: UpcomingEventsProps) {
   return (
     <section id="upcoming-events" aria-labelledby="upcoming-heading" className="min-w-0">
-      <div className="mb-2 flex items-center justify-between">
-        <h2
-          id="upcoming-heading"
-          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-text-2"
-        >
-          Upcoming
-        </h2>
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label="Add event"
-          className="flex h-6 w-6 items-center justify-center rounded-md text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
-        >
-          <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-        </button>
-      </div>
+      <DashboardSectionHeader id="upcoming-heading" title="Upcoming" />
 
       {events.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-line px-3 py-6 text-center">
-          <p className="text-[12px] text-text-3">No upcoming events</p>
-          <button
-            type="button"
-            onClick={onAdd}
-            className="mt-2 text-[11px] uppercase tracking-[0.1em] text-text-2 transition-colors hover:text-text"
-          >
-            Add Event
-          </button>
-        </div>
+        <DashboardEmptyState message="No upcoming events" />
       ) : (
         <ul className="flex flex-col divide-y divide-line-soft">
           {events.map((event) => {
@@ -81,6 +58,7 @@ export function UpcomingEvents({ events, onAdd, onSelect, onDelete }: UpcomingEv
           })}
         </ul>
       )}
+      <DashboardSectionActions label="Add event" onAdd={onAdd} />
     </section>
   );
 }

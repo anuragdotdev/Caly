@@ -8,9 +8,10 @@ interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   labelledBy?: string;
+  size?: 'default' | 'wide';
 }
 
-export function Modal({ open, title, onClose, children, footer }: ModalProps) {
+export function Modal({ open, title, onClose, children, footer, size = 'default' }: ModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -70,7 +71,7 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="animate-pop-in w-full max-w-[420px] rounded-xl border border-line bg-surface p-5"
+        className={`animate-pop-in w-full rounded-xl border border-line bg-surface p-5 ${size === 'wide' ? 'max-h-[calc(100vh-2rem)] max-w-[760px] overflow-y-auto sm:p-6' : 'max-w-[420px]'}`}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 className="text-[15px] font-semibold tracking-[0.01em] text-text">{title}</h2>

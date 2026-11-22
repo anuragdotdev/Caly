@@ -12,6 +12,15 @@ import { DeleteConfirmation } from '../components/ui/DeleteConfirmation';
 import { useAppData } from '../hooks/useAppData';
 import { useDailyTaskReset } from '../hooks/useDailyTaskReset';
 import { useToday } from '../hooks/useToday';
+import { useDSAProblems } from '../hooks/useDSAProblems';
+import { importDSA, resetDSA, saveDSA } from '../features/dsa/api';
+import { emptyDSA } from '../features/dsa/store';
+import * as appStorage from '../services/storage';
+import type { Backup } from '../utils/transfer';
+import { DSARevisionDashboard } from '../features/dsa/DSARevisionDashboard';
+import { SaveProblemModal } from '../features/dsa/SaveProblemModal';
+import { ProblemLibrary } from '../features/dsa/ProblemLibrary';
+import type { DSAProblem, ProblemDraft } from '../features/dsa/types';
 import { getUpcomingEvents } from '../services/calendar';
 import { reorderTasks } from '../services/tasks';
 import type { EventItem, TodoItem } from '../types';
@@ -44,10 +53,15 @@ export function NewTab() {
     setTasks,
     updateSettings,
     resetAll,
-    importData,
+    reload,
     clearCompletedTasks,
   } = useAppData();
   const today = useToday();
+  const dsa = useDSAProblems();
+  const [dsaSaveOpen, setDsaSaveOpen] = useState(false);
+  const [dsaLibraryOpen, setDsaLibraryOpen] = useState(() => new URLSearchParams(window.location.search).has('dsa'));
+  const [libraryProblemId, setLibraryProblemId] = useState(() => new URLSearchParams(window.location.search).get('dsa'));
+  const [editingProblem, setEditingProblem] = useState<DSAProblem | null>(null);
 
   const [visibleMonth, setVisibleMonth] = useState<VisibleMonth>(() =>
     initialVisibleMonth(today),
@@ -252,11 +266,22 @@ export function NewTab() {
     }
   }, [pendingDelete, setEvents, setTasks]);
 
-  const handleReset = useCallback(async () => {
-    await resetAll();
+  const handleReset = useCallback(async (scope: 'calendar' | 'dsa' | 'all') => {
+    if (scope === 'all') { await resetAll(); await resetDSA(); }
+    else if (scope === 'dsa') await resetDSA();
+    else { await appStorage.updateData((current) => ({ ...current, events: [], tasks: [] })); await reload(); }
+    await dsa.refresh();
     setSelectedDate(null);
     setPopoverOpen(false);
-  }, [resetAll]);
+  }, [resetAll, reload, dsa]);
+
+  const handleImport = async (backup: Backup, mode: 'merge' | 'replace' | 'full') => {
+    if (mode === 'full' && !backup.hasDSA) await importDSA(emptyDSA(), 'replace');
+    else if (backup.dsa) await importDSA(backup.dsa, mode === 'merge' ? 'merge' : 'replace');
+    await appStorage.replaceAll(backup.data);
+    await reload();
+    await dsa.refresh();
+  };
 
   return (
     <div className="min-h-full bg-bg text-text">
@@ -298,7 +323,7 @@ export function NewTab() {
             ) : null}
           </div>
 
-          <div className="grid grid-cols-1 gap-x-12 gap-y-10 border-t border-line-soft pt-8 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-x-8 gap-y-10 border-t border-line-soft pt-8 md:grid-cols-2 lg:grid-cols-3">
             <UpcomingEvents
               events={upcomingEvents}
               onAdd={() => openNewEvent()}
@@ -318,6 +343,9 @@ export function NewTab() {
               onDelete={(task) => setPendingDelete({ kind: 'task', item: task })}
               onReorder={handleReorderTask}
             />
+            <DSARevisionDashboard problems={dsa.data.problems} today={today}
+              onSave={() => { setEditingProblem(null); setDsaSaveOpen(true); }}
+              onLibrary={() => setDsaLibraryOpen(true)} onChange={() => void dsa.refresh()} />
           </div>
         </div>
       </main>
@@ -345,14 +373,22 @@ export function NewTab() {
         onSave={(draft) => void handleSaveTask(draft)}
       />
 
+      <SaveProblemModal open={dsaSaveOpen} problem={editingProblem} onClose={() => setDsaSaveOpen(false)}
+        onDuplicate={(id) => { setLibraryProblemId(id); setDsaSaveOpen(false); setDsaLibraryOpen(true); }}
+        onSave={async (draft: ProblemDraft) => { await saveDSA(draft); await dsa.refresh(); }} />
+      <ProblemLibrary open={dsaLibraryOpen} problems={dsa.data.problems} today={today} requestedId={libraryProblemId}
+        onClose={() => setDsaLibraryOpen(false)} onChange={() => void dsa.refresh()}
+        onEdit={(problem) => { setEditingProblem(problem); setDsaSaveOpen(true); }} />
+      {dsa.error && <p role="alert" className="fixed bottom-4 left-4 text-[12px] text-danger">{dsa.error}</p>}
+
       <SettingsModal
         open={settingsOpen}
         settings={data.settings}
         data={data}
         onClose={() => setSettingsOpen(false)}
         onSave={(patch) => void updateSettings(patch)}
-        onImport={(incoming) => void importData(incoming)}
-        onReset={() => void handleReset()}
+        onImport={handleImport}
+        onReset={handleReset}
       />
 
       {pendingDelete ? (

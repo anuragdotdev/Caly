@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, GripVertical, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, GripVertical, Pencil, Trash2 } from 'lucide-react';
+import { DashboardEmptyState, DashboardSectionActions, DashboardSectionHeader } from '../ui/DashboardSection';
 import type { Priority, TodoItem } from '../../types';
 import { formatLongDate } from '../../utils/dates';
 
@@ -52,42 +53,35 @@ export function TodoList({
 
   return (
     <section id="todo-list" aria-labelledby="todo-heading" className="min-w-0">
-      <div className="mb-2 flex items-center justify-between">
-        <h2
-          id="todo-heading"
-          className="text-[11px] font-semibold uppercase tracking-[0.14em] text-text-2"
-        >
-          To Do
-        </h2>
-        {totalCount > 0 ? (
-          <span className="text-[10px] tracking-[0.08em] text-text-3">
-            {completedCount}/{totalCount}
-          </span>
-        ) : null}
-      </div>
-
-      <div role="tablist" aria-label="Task views" className="mb-2 flex gap-1">
-        {FILTERS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={filter === tab.key}
-            onClick={() => onFilterChange(tab.key)}
-            className={[
-              'rounded-md px-1.5 py-0.5 text-[10px] uppercase tracking-[0.1em] transition-colors',
-              filter === tab.key ? 'text-text' : 'text-text-3 hover:text-text-2',
-            ].join(' ')}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <DashboardSectionHeader
+        id="todo-heading"
+        title="To Do"
+        detail={totalCount > 0 ? (
+          <span className="text-[10px] tracking-[0.08em] text-text-3">{completedCount}/{totalCount}</span>
+        ) : undefined}
+        trailing={(
+          <div role="tablist" aria-label="Task views" className="flex shrink-0 gap-1">
+            {FILTERS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={filter === tab.key}
+                onClick={() => onFilterChange(tab.key)}
+                className={[
+                  'rounded-md px-1.5 py-0.5 text-[10px] uppercase tracking-[0.1em] transition-colors',
+                  filter === tab.key ? 'text-text' : 'text-text-3 hover:text-text-2',
+                ].join(' ')}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+      />
 
       {tasks.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-line px-3 py-6 text-center">
-          <p className="text-[12px] text-text-3">Nothing here yet</p>
-        </div>
+        <DashboardEmptyState message="Nothing here yet" />
       ) : (
         <ul className="flex flex-col divide-y divide-line-soft">
           {tasks.map((task, index) => {
@@ -220,14 +214,7 @@ export function TodoList({
         </ul>
       )}
 
-      <button
-        type="button"
-        onClick={onAdd}
-        className="mt-1 flex w-full items-center gap-1.5 rounded-md px-1 py-2 text-[11px] uppercase tracking-[0.1em] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
-      >
-        <Plus size={12} strokeWidth={1.5} aria-hidden="true" />
-        Add task
-      </button>
+      <DashboardSectionActions label="Add task" onAdd={onAdd} />
     </section>
   );
 }

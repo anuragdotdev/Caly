@@ -61,4 +61,27 @@ describe('importDataFromFile', () => {
     expect(result.data.settings.theme).toBe('dark');
     expect(result.data.settings.countdownLabel).toBe('year end');
   });
+
+  it('retains the absence of DSA data in older backups', async () => {
+    const result = await importDataFromFile(fileWith(JSON.stringify({ version: 1, events: [], tasks: [], settings: {} })));
+    expect(result.ok).toBe(true);
+    if (result.ok) { expect(result.backup.hasDSA).toBe(false); expect(result.backup.dsa).toBeUndefined(); }
+  });
+
+  it('imports a versioned backup with full DSA revision history', async () => {
+    const problem = { id: 'p', title: 'Two Sum', slug: 'two-sum', leetcodeUrl: 'https://leetcode.com/problems/two-sum/',
+      tags: ['Array'], savedAt: '2026-11-10T12:00:00.000Z', solvedAt: '2026-11-10', revisionIntervals: [2, 7],
+      currentRevisionIndex: 1, nextReviewDate: '2026-11-19', status: 'active',
+      revisionHistory: [{ dueDate: '2026-11-12', completedAt: '2026-11-12T12:00:00.000Z', intervalDays: 2 }] };
+    const result = await importDataFromFile(fileWith(JSON.stringify({ version: 1, exportedAt: new Date().toISOString(),
+      events: [], tasks: [], settings: {}, dsaVersion: 1, dsaProblems: [problem], dsaSettings: { notificationsEnabled: false } })));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.backup.dsa?.problems[0]?.revisionHistory).toEqual(problem.revisionHistory);
+  });
+
+  it('refuses unsupported DSA backups instead of clearing saved problems', async () => {
+    const result = await importDataFromFile(fileWith(JSON.stringify({ version: 1, events: [], tasks: [],
+      dsaVersion: 99, dsaProblems: [] })));
+    expect(result.ok).toBe(false);
+  });
 });

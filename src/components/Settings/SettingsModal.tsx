@@ -3,7 +3,8 @@ import { Download, Upload, Trash2 } from 'lucide-react';
 import type { AppData, Settings, Theme, WeekStart } from '../../types';
 import { Modal } from '../ui/Modal';
 import { Field, inputClass } from '../ui/Field';
-import { exportData, importDataFromFile } from '../../utils/transfer';
+import { exportData, importDataFromFile, type Backup } from '../../utils/transfer';
+import { getDSA } from '../../features/dsa/api';
 
 interface SettingsModalProps {
   open: boolean;
@@ -11,8 +12,8 @@ interface SettingsModalProps {
   data: AppData;
   onClose: () => void;
   onSave: (patch: Partial<Settings>) => void;
-  onImport: (data: AppData) => void;
-  onReset: () => void;
+  onImport: (backup: Backup, mode: 'merge' | 'replace' | 'full') => Promise<void>;
+  onReset: (scope: 'calendar' | 'dsa' | 'all') => Promise<void>;
 }
 
 export function SettingsModal({
@@ -28,7 +29,9 @@ export function SettingsModal({
   const [target, setTarget] = useState(settings.countdownTarget);
   const [weekStartsOn, setWeekStartsOn] = useState<WeekStart>(settings.weekStartsOn);
   const [theme, setTheme] = useState<Theme>(settings.theme);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmReset, setConfirmReset] = useState<'calendar' | 'dsa' | 'all' | null>(null);
+  const [pendingImport, setPendingImport] = useState<Backup | null>(null);
+  const [importMode, setImportMode] = useState<'merge' | 'replace' | 'full'>('merge');
   const [message, setMessage] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -38,7 +41,8 @@ export function SettingsModal({
     setTarget(settings.countdownTarget);
     setWeekStartsOn(settings.weekStartsOn);
     setTheme(settings.theme);
-    setConfirmReset(false);
+    setConfirmReset(null);
+    setPendingImport(null);
     setMessage(null);
   }, [open, settings]);
 
@@ -59,9 +63,19 @@ export function SettingsModal({
       setMessage(result.error ?? 'Import failed');
       return;
     }
-    onImport(result.data);
-    setMessage('Data imported');
-    onClose();
+    setPendingImport(result.backup);
+    setImportMode('merge');
+  };
+
+  const applyImport = async () => {
+    if (!pendingImport) return;
+    try { await onImport(pendingImport, importMode); setPendingImport(null); setMessage('Data imported'); }
+    catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Import failed'); }
+  };
+
+  const handleExport = async () => {
+    try { exportData(data, await getDSA()); }
+    catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Export failed'); }
   };
 
   return (
@@ -158,7 +172,7 @@ export function SettingsModal({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => exportData(data)}
+             onClick={() => void handleExport()}
             className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
           >
             <Download size={12} strokeWidth={1.5} aria-hidden="true" />
@@ -185,39 +199,12 @@ export function SettingsModal({
             }}
           />
 
-          {!confirmReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-danger/50 px-3 py-1.5 text-[12px] text-danger transition-colors hover:bg-danger/10"
-            >
-              <Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />
-              Reset all data
-            </button>
-          ) : (
-            <span className="flex items-center gap-2">
-              <span className="text-[11px] text-text-2">Delete everything?</span>
-              <button
-                type="button"
-                onClick={() => {
-                  onReset();
-                  setConfirmReset(false);
-                  onClose();
-                }}
-                className="rounded-lg bg-danger px-3 py-1.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90"
-              >
-                Confirm
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-text-2 transition-colors hover:text-text"
-              >
-                Cancel
-              </button>
-            </span>
-          )}
-        </div>
+           {(['calendar', 'dsa', 'all'] as const).map((scope) => <button key={scope} type="button" onClick={() => setConfirmReset(scope)} className="flex items-center gap-1.5 rounded-lg border border-danger/50 px-3 py-1.5 text-[12px] text-danger transition-colors hover:bg-danger/10"><Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />{scope === 'calendar' ? 'Reset calendar & Todo' : scope === 'dsa' ? 'Reset DSA Revision' : 'Reset all Caly data'}</button>)}
+         </div>
+         {confirmReset && <div className="mt-3 border border-danger/50 p-3 text-[12px] text-text-2"><p>{confirmReset === 'calendar' ? 'Delete all events and Todo tasks? DSA problems and settings will remain.' : confirmReset === 'dsa' ? 'Delete all DSA problems, schedules and revision history? Calendar and Todo will remain.' : 'Delete events, Todo tasks, settings and all DSA problems, schedules and revision history?'} This cannot be undone.</p><div className="mt-2 flex gap-3"><button type="button" className="text-danger" onClick={() => { void onReset(confirmReset).then(() => { setConfirmReset(null); onClose(); }, (error: unknown) => setMessage(String(error))); }}>Confirm deletion</button><button type="button" onClick={() => setConfirmReset(null)}>Cancel</button></div></div>}
+         {pendingImport && <div className="mt-3 border border-line p-3 text-[12px] text-text-2"><p>Import will replace calendar, Todo and settings. {pendingImport.hasDSA ? `Backup contains ${pendingImport.dsa?.problems.length ?? 0} DSA problems.` : 'Backup has no DSA data; existing DSA problems will be preserved unless you choose full replacement.'}</p>
+           <div className="my-2 flex flex-col gap-1"><label><input type="radio" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} /> Merge DSA problems (recommended)</label>{pendingImport.hasDSA && <label><input type="radio" checked={importMode === 'replace'} onChange={() => setImportMode('replace')} /> Replace DSA problems with backup</label>}<label><input type="radio" checked={importMode === 'full'} onChange={() => setImportMode('full')} /> Full replacement (delete DSA data missing from backup)</label></div>
+           <div className="flex gap-3"><button type="button" onClick={() => void applyImport()} className="text-text">Confirm import</button><button type="button" onClick={() => setPendingImport(null)}>Cancel</button></div></div>}
         {message ? <p className="mt-2 text-[11px] text-text-3">{message}</p> : null}
       </div>
     </Modal>
