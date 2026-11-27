@@ -334,6 +334,9 @@ export function NewTab() {
                 selectedDate={selectedDate}
                 eventDates={eventDates}
                 contestDates={contestDates}
+                eventsByDate={eventsByDate}
+                contests={contestLookup}
+                popoverOpen={popoverOpen}
                 onShiftMonths={handleShiftMonths}
                 onSelectDate={handleSelectDate}
                 onFocusDate={handleFocusDate}

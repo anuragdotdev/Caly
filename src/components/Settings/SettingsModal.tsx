@@ -23,6 +23,29 @@ interface SettingsModalProps {
   onCompetitiveReimport: (id: string) => Promise<void>;
 }
 
+const secondaryButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg border border-line px-3 py-2 text-[12px] font-medium text-text-2 transition-colors hover:bg-surface-2 hover:text-text';
+const dangerButtonClass = 'inline-flex items-center justify-center gap-2 rounded-lg border border-danger/40 px-3 py-2 text-[12px] font-medium text-danger transition-colors hover:border-danger/70 hover:bg-danger/10';
+const primaryButtonClass = 'rounded-lg bg-accent px-4 py-2 text-[12px] font-semibold text-bg transition-opacity hover:opacity-90';
+
+function SegmentedControl<T extends string>({ id, label, value, options, onChange }: {
+  id: string;
+  label: string;
+  value: T;
+  options: readonly T[];
+  onChange: (value: T) => void;
+}) {
+  return <div id={id} role="radiogroup" aria-label={label} className="flex rounded-lg border border-line bg-surface-2 p-0.5">
+    {options.map((option) => <button
+      key={option}
+      type="button"
+      role="radio"
+      aria-checked={value === option}
+      onClick={() => onChange(option)}
+      className={`min-h-8 flex-1 rounded-md px-3 text-[12px] font-medium capitalize transition-colors ${value === option ? 'bg-surface text-text shadow-sm' : 'text-text-2 hover:text-text'}`}
+    >{option}</button>)}
+  </div>;
+}
+
 export function SettingsModal({
   open,
   settings,
@@ -90,103 +113,59 @@ export function SettingsModal({
   };
 
   return (
+    <>
     <Modal
       open={open}
       title="Settings"
       onClose={onClose}
+      size="settings"
       footer={
         <>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+            className={secondaryButtonClass}
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={save}
-            className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-bg transition-opacity hover:opacity-90"
+            className={primaryButtonClass}
           >
             Save
           </button>
         </>
       }
     >
-      <Field label="Countdown label" htmlFor="settings-label">
-        <input
-          id="settings-label"
-          className={inputClass}
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="year end"
-          autoComplete="off"
-        />
-      </Field>
-
-      <Field label="Countdown target date" htmlFor="settings-target">
-        <input
-          id="settings-target"
-          type="date"
-          className={inputClass}
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-        />
-      </Field>
-
-      <Field label="Week starts on" htmlFor="settings-week-start">
-        <div id="settings-week-start" role="radiogroup" className="flex gap-1">
-          {(['monday', 'sunday'] as WeekStart[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={weekStartsOn === option}
-              onClick={() => setWeekStartsOn(option)}
-              className={[
-                'flex-1 rounded-lg border px-3 py-2 text-[12px] transition-colors',
-                weekStartsOn === option
-                  ? 'border-text-2 bg-surface-2 text-text'
-                  : 'border-line text-text-3 hover:text-text-2',
-              ].join(' ')}
-            >
-              {option === 'monday' ? 'Monday' : 'Sunday'}
-            </button>
-          ))}
+      <div className="space-y-4">
+      <section aria-labelledby="general-settings-heading">
+        <h3 id="general-settings-heading" className="mb-3 text-[13px] font-semibold text-text">General</h3>
+        <div className="grid gap-3 [&>div>label]:text-[11px] [&>div>label]:text-text-2 sm:grid-cols-2">
+          <Field label="Countdown label" htmlFor="settings-label">
+            <input id="settings-label" className={inputClass} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="year end" autoComplete="off" />
+          </Field>
+          <Field label="Countdown target date" htmlFor="settings-target">
+            <input id="settings-target" type="date" className={inputClass} value={target} onChange={(e) => setTarget(e.target.value)} />
+          </Field>
+          <Field label="Week starts on" htmlFor="settings-week-start">
+            <SegmentedControl id="settings-week-start" label="Week starts on" value={weekStartsOn} options={['monday', 'sunday'] as const} onChange={setWeekStartsOn} />
+          </Field>
+          <Field label="Theme" htmlFor="settings-theme">
+            <SegmentedControl id="settings-theme" label="Theme" value={theme} options={['dark', 'light'] as const} onChange={setTheme} />
+          </Field>
         </div>
-      </Field>
-
-      <Field label="Theme" htmlFor="settings-theme">
-        <div id="settings-theme" role="radiogroup" className="flex gap-1">
-          {(['dark', 'light'] as Theme[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={theme === option}
-              onClick={() => setTheme(option)}
-              className={[
-                'flex-1 rounded-lg border px-3 py-2 text-[12px] capitalize transition-colors',
-                theme === option
-                  ? 'border-text-2 bg-surface-2 text-text'
-                  : 'border-line text-text-3 hover:text-text-2',
-              ].join(' ')}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      </Field>
+      </section>
 
       <CompetitivePreferences data={competitive} onSave={onCompetitiveSave} onRefresh={onCompetitiveRefresh} onReimport={onCompetitiveReimport} />
 
-      <div className="mt-1 border-t border-line-soft pt-3">
-        <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-text-3">Data</p>
+      <section aria-labelledby="settings-data-heading" className="border-t border-line-soft pt-4">
+        <h3 id="settings-data-heading" className="mb-3 text-[13px] font-semibold text-text">Data</h3>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-             onClick={() => void handleExport()}
-            className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+            onClick={() => void handleExport()}
+            className={secondaryButtonClass}
           >
             <Download size={12} strokeWidth={1.5} aria-hidden="true" />
             Export JSON
@@ -195,7 +174,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+            className={secondaryButtonClass}
           >
             <Upload size={12} strokeWidth={1.5} aria-hidden="true" />
             Import JSON
@@ -212,14 +191,43 @@ export function SettingsModal({
             }}
           />
 
-           {(['calendar', 'dsa', 'all'] as const).map((scope) => <button key={scope} type="button" onClick={() => setConfirmReset(scope)} className="flex items-center gap-1.5 rounded-lg border border-danger/50 px-3 py-1.5 text-[12px] text-danger transition-colors hover:bg-danger/10"><Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />{scope === 'calendar' ? 'Reset calendar & Todo' : scope === 'dsa' ? 'Reset DSA Revision' : 'Reset all Caly data'}</button>)}
-         </div>
-          {confirmReset && <div className="mt-3 border border-danger/50 p-3 text-[12px] text-text-2"><p>{confirmReset === 'calendar' ? 'Delete all events and Todo tasks and remove imported contests? Contest preferences and DSA problems will remain.' : confirmReset === 'dsa' ? 'Delete all DSA problems, schedules and revision history? Calendar and Todo will remain.' : 'Delete events, Todo tasks, settings, competitive preferences and contests, and all DSA revision data?'} This cannot be undone.</p><div className="mt-2 flex gap-3"><button type="button" className="text-danger" onClick={() => { void onReset(confirmReset).then(() => { setConfirmReset(null); onClose(); }, (error: unknown) => setMessage(String(error))); }}>Confirm deletion</button><button type="button" onClick={() => setConfirmReset(null)}>Cancel</button></div></div>}
-          {pendingImport && <div className="mt-3 border border-line p-3 text-[12px] text-text-2"><p>Import will replace calendar, Todo and settings. {pendingImport.competitive ? 'Competitive preferences and contests will be restored from this backup.' : 'Existing competitive data will be kept unless you choose full replacement.'} {pendingImport.hasDSA ? `Backup contains ${pendingImport.dsa?.problems.length ?? 0} DSA problems.` : 'Backup has no DSA data; existing DSA problems will be preserved unless you choose full replacement.'}</p>
-           <div className="my-2 flex flex-col gap-1"><label><input type="radio" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} /> Merge DSA problems (recommended)</label>{pendingImport.hasDSA && <label><input type="radio" checked={importMode === 'replace'} onChange={() => setImportMode('replace')} /> Replace DSA problems with backup</label>}<label><input type="radio" checked={importMode === 'full'} onChange={() => setImportMode('full')} /> Full replacement (delete DSA data missing from backup)</label></div>
-           <div className="flex gap-3"><button type="button" onClick={() => void applyImport()} className="text-text">Confirm import</button><button type="button" onClick={() => setPendingImport(null)}>Cancel</button></div></div>}
-        {message ? <p className="mt-2 text-[11px] text-text-3">{message}</p> : null}
+        </div>
+        {pendingImport && <div className="mt-3 rounded-lg border border-line bg-surface-2/40 p-3 text-[12px] text-text-2">
+          <p className="font-semibold text-text">Confirm import</p>
+          <p className="mt-1">Import will replace calendar, Todo and settings. {pendingImport.competitive ? 'Competitive preferences and contests will be restored from this backup.' : 'Existing competitive data will be kept unless you choose full replacement.'} {pendingImport.hasDSA ? `Backup contains ${pendingImport.dsa?.problems.length ?? 0} DSA problems.` : 'Backup has no DSA data; existing DSA problems will be preserved unless you choose full replacement.'}</p>
+          <div className="my-3 flex flex-col gap-2">
+            <label className="flex items-center gap-2"><input name="settings-import-mode" className="accent-accent" type="radio" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} /> Merge DSA problems (recommended)</label>
+            {pendingImport.hasDSA && <label className="flex items-center gap-2"><input name="settings-import-mode" className="accent-accent" type="radio" checked={importMode === 'replace'} onChange={() => setImportMode('replace')} /> Replace DSA problems with backup</label>}
+            <label className="flex items-center gap-2"><input name="settings-import-mode" className="accent-accent" type="radio" checked={importMode === 'full'} onChange={() => setImportMode('full')} /> Full replacement (delete DSA data missing from backup)</label>
+          </div>
+          <div className="flex gap-2"><button type="button" onClick={() => void applyImport()} className={primaryButtonClass}>Confirm import</button><button type="button" onClick={() => setPendingImport(null)} className={secondaryButtonClass}>Cancel</button></div>
+        </div>}
+        {message ? <p role="status" className="mt-2 text-[11px] text-text-2">{message}</p> : null}
+      </section>
+
+      <section aria-labelledby="settings-danger-heading" className="rounded-lg border border-danger/30 bg-danger/5 p-3">
+        <h3 id="settings-danger-heading" className="text-[13px] font-semibold text-danger">Danger Zone</h3>
+        <p className="mt-0.5 mb-3 text-[11px] text-text-2">Reset actions permanently delete data.</p>
+        <div className="flex flex-wrap gap-2">
+          {(['calendar', 'dsa', 'all'] as const).map((scope) => <button key={scope} type="button" onClick={() => setConfirmReset(scope)} className={dangerButtonClass}><Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />{scope === 'calendar' ? 'Reset calendar & Todo' : scope === 'dsa' ? 'Reset DSA Revision' : 'Reset all Caly data'}</button>)}
+        </div>
+      </section>
       </div>
     </Modal>
+    <Modal
+      open={open && confirmReset !== null}
+      title="Confirm reset"
+      onClose={() => setConfirmReset(null)}
+      footer={<>
+        <button type="button" onClick={() => setConfirmReset(null)} className={secondaryButtonClass}>Cancel</button>
+        <button type="button" className="rounded-lg bg-danger px-4 py-2 text-[12px] font-semibold text-bg transition-opacity hover:opacity-90" onClick={() => {
+          if (!confirmReset) return;
+          void onReset(confirmReset).then(() => { setConfirmReset(null); onClose(); }, (error: unknown) => { setMessage(String(error)); setConfirmReset(null); });
+        }}>Confirm deletion</button>
+      </>}
+    >
+      <p className="text-[13px] leading-relaxed text-text-2">{confirmReset === 'calendar' ? 'Delete all events and Todo tasks and remove imported contests? Contest preferences and DSA problems will remain.' : confirmReset === 'dsa' ? 'Delete all DSA problems, schedules and revision history? Calendar and Todo will remain.' : 'Delete events, Todo tasks, settings, competitive preferences and contests, and all DSA revision data?'} This cannot be undone.</p>
+    </Modal>
+    </>
   );
 }

@@ -1,8 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { WeekStart } from '../../types';
+import type { EventItem, WeekStart } from '../../types';
+import type { Contest } from '../../features/competitive/types';
 import { addDays, toDateString } from '../../utils/dates';
 import { MonthGrid } from './MonthGrid';
+import { EventPreview } from './EventPreview';
 
 /** A single month shown in the calendar window. */
 export interface VisibleMonth {
@@ -21,6 +23,9 @@ interface YearlyCalendarProps {
   selectedDate: string | null;
   eventDates: Set<string>;
   contestDates?: Set<string>;
+  eventsByDate: Map<string, EventItem[]>;
+  contests: Record<string, Contest>;
+  popoverOpen: boolean;
   /** Shift the window by a number of months (positive = forwards). */
   onShiftMonths: (delta: number) => void;
   onSelectDate: (date: Date, anchor: HTMLElement) => void;
@@ -38,12 +43,16 @@ export function YearlyCalendar({
   selectedDate,
   eventDates,
   contestDates,
+  eventsByDate,
+  contests,
+  popoverOpen,
   onShiftMonths,
   onSelectDate,
   onFocusDate,
   onToday,
 }: YearlyCalendarProps) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<{ date: string; anchor: HTMLElement } | null>(null);
 
   const primaryYear = months[0]?.year ?? Number(today.slice(0, 4));
   const lastMonth = months[months.length - 1];
@@ -102,9 +111,13 @@ export function YearlyCalendar({
 
   const stepperButton =
     'flex h-7 w-7 items-center justify-center rounded-md text-text-2 transition-colors hover:bg-surface-2 hover:text-text';
+  const shiftMonths = (delta: number) => {
+    setPreview(null);
+    onShiftMonths(delta);
+  };
 
   return (
-    <section aria-label="Calendar" className="min-w-0">
+      <section aria-label="Calendar" className="min-w-0">
       <div className="mb-4 flex items-center justify-between gap-4">
         <h2 className="text-[26px] font-semibold leading-none tracking-[-0.02em] text-text">
           {yearLabel}
@@ -114,7 +127,7 @@ export function YearlyCalendar({
           <div className="flex items-center gap-0.5">
             <button
               type="button"
-              onClick={() => onShiftMonths(-1)}
+              onClick={() => shiftMonths(-1)}
               aria-label="Previous month"
               className={stepperButton}
             >
@@ -122,7 +135,7 @@ export function YearlyCalendar({
             </button>
             <button
               type="button"
-              onClick={() => onShiftMonths(1)}
+              onClick={() => shiftMonths(1)}
               aria-label="Next month"
               className={stepperButton}
             >
@@ -132,7 +145,7 @@ export function YearlyCalendar({
 
           <button
             type="button"
-            onClick={onToday}
+            onClick={() => { setPreview(null); onToday(); }}
             className="rounded-md px-2 py-1 text-[10px] uppercase tracking-[0.12em] text-text-3 transition-colors hover:bg-surface-2 hover:text-text"
           >
             Today
@@ -153,11 +166,23 @@ export function YearlyCalendar({
             selectedDate={selectedDate}
             eventDates={eventDates}
             contestDates={contestDates}
-            onSelectDate={onSelectDate}
+            previewDate={!popoverOpen ? preview?.date : undefined}
+            onPreview={(date, anchor) => {
+              if (!popoverOpen) setPreview({ date, anchor });
+            }}
+            onDismissPreview={(date) => setPreview((current) => current?.date === date ? null : current)}
+            onSelectDate={(date, anchor) => {
+              setPreview(null);
+              onSelectDate(date, anchor);
+            }}
             onNavigate={focusDate}
           />
         ))}
       </div>
+      {!popoverOpen && preview && (eventsByDate.get(preview.date)?.length ?? 0) > 0 && (
+        <EventPreview anchor={preview.anchor} date={preview.date}
+          events={eventsByDate.get(preview.date)!} contests={contests} />
+      )}
     </section>
   );
 }

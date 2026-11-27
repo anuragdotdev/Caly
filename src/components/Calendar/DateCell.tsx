@@ -9,6 +9,9 @@ interface DateCellProps {
   isFocusable: boolean;
   hasEvent: boolean;
   hasContest?: boolean;
+  previewActive: boolean;
+  onPreview: (date: string, anchor: HTMLElement) => void;
+  onDismissPreview: (date: string) => void;
   onSelect: (date: Date, anchor: HTMLElement) => void;
   onKeyDown: (date: Date, event: React.KeyboardEvent<HTMLButtonElement>) => void;
 }
@@ -20,6 +23,9 @@ export const DateCell = memo(function DateCell({
   isFocusable,
   hasEvent,
   hasContest = false,
+  previewActive,
+  onPreview,
+  onDismissPreview,
   onSelect,
   onKeyDown,
 }: DateCellProps) {
@@ -65,7 +71,12 @@ export const DateCell = memo(function DateCell({
       data-date={dateStr}
       aria-label={hasContest ? `${label}, has contests` : hasEvent ? `${label}, has events` : label}
       aria-current={phase === 'today' ? 'date' : undefined}
+      aria-describedby={previewActive ? 'calendar-event-preview' : undefined}
       tabIndex={isFocusable ? 0 : -1}
+      onMouseEnter={(event) => { if (hasEvent) onPreview(dateStr, event.currentTarget); }}
+      onMouseLeave={() => onDismissPreview(dateStr)}
+      onFocus={(event) => { if (hasEvent) onPreview(dateStr, event.currentTarget); }}
+      onBlur={() => onDismissPreview(dateStr)}
       onClick={(event) => onSelect(date, event.currentTarget)}
       onKeyDown={(event) => onKeyDown(date, event)}
       className={[
