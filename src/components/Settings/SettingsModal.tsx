@@ -5,6 +5,9 @@ import { Modal } from '../ui/Modal';
 import { Field, inputClass } from '../ui/Field';
 import { exportData, importDataFromFile, type Backup } from '../../utils/transfer';
 import { getDSA } from '../../features/dsa/api';
+import { CompetitivePreferences } from '../competitive/CompetitivePreferences';
+import type { CompetitiveData } from '../../features/competitive/store';
+import type { Preferences } from '../../features/competitive/types';
 
 interface SettingsModalProps {
   open: boolean;
@@ -14,6 +17,10 @@ interface SettingsModalProps {
   onSave: (patch: Partial<Settings>) => void;
   onImport: (backup: Backup, mode: 'merge' | 'replace' | 'full') => Promise<void>;
   onReset: (scope: 'calendar' | 'dsa' | 'all') => Promise<void>;
+  competitive: CompetitiveData;
+  onCompetitiveSave: (profile: Preferences) => Promise<void>;
+  onCompetitiveRefresh: () => Promise<void>;
+  onCompetitiveReimport: (id: string) => Promise<void>;
 }
 
 export function SettingsModal({
@@ -24,6 +31,10 @@ export function SettingsModal({
   onSave,
   onImport,
   onReset,
+  competitive,
+  onCompetitiveSave,
+  onCompetitiveRefresh,
+  onCompetitiveReimport,
 }: SettingsModalProps) {
   const [label, setLabel] = useState(settings.countdownLabel);
   const [target, setTarget] = useState(settings.countdownTarget);
@@ -74,7 +85,7 @@ export function SettingsModal({
   };
 
   const handleExport = async () => {
-    try { exportData(data, await getDSA()); }
+    try { exportData(data, await getDSA(), competitive); }
     catch (reason) { setMessage(reason instanceof Error ? reason.message : 'Export failed'); }
   };
 
@@ -167,6 +178,8 @@ export function SettingsModal({
         </div>
       </Field>
 
+      <CompetitivePreferences data={competitive} onSave={onCompetitiveSave} onRefresh={onCompetitiveRefresh} onReimport={onCompetitiveReimport} />
+
       <div className="mt-1 border-t border-line-soft pt-3">
         <p className="mb-2 text-[10px] uppercase tracking-[0.12em] text-text-3">Data</p>
         <div className="flex flex-wrap gap-2">
@@ -201,8 +214,8 @@ export function SettingsModal({
 
            {(['calendar', 'dsa', 'all'] as const).map((scope) => <button key={scope} type="button" onClick={() => setConfirmReset(scope)} className="flex items-center gap-1.5 rounded-lg border border-danger/50 px-3 py-1.5 text-[12px] text-danger transition-colors hover:bg-danger/10"><Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />{scope === 'calendar' ? 'Reset calendar & Todo' : scope === 'dsa' ? 'Reset DSA Revision' : 'Reset all Caly data'}</button>)}
          </div>
-         {confirmReset && <div className="mt-3 border border-danger/50 p-3 text-[12px] text-text-2"><p>{confirmReset === 'calendar' ? 'Delete all events and Todo tasks? DSA problems and settings will remain.' : confirmReset === 'dsa' ? 'Delete all DSA problems, schedules and revision history? Calendar and Todo will remain.' : 'Delete events, Todo tasks, settings and all DSA problems, schedules and revision history?'} This cannot be undone.</p><div className="mt-2 flex gap-3"><button type="button" className="text-danger" onClick={() => { void onReset(confirmReset).then(() => { setConfirmReset(null); onClose(); }, (error: unknown) => setMessage(String(error))); }}>Confirm deletion</button><button type="button" onClick={() => setConfirmReset(null)}>Cancel</button></div></div>}
-         {pendingImport && <div className="mt-3 border border-line p-3 text-[12px] text-text-2"><p>Import will replace calendar, Todo and settings. {pendingImport.hasDSA ? `Backup contains ${pendingImport.dsa?.problems.length ?? 0} DSA problems.` : 'Backup has no DSA data; existing DSA problems will be preserved unless you choose full replacement.'}</p>
+          {confirmReset && <div className="mt-3 border border-danger/50 p-3 text-[12px] text-text-2"><p>{confirmReset === 'calendar' ? 'Delete all events and Todo tasks and remove imported contests? Contest preferences and DSA problems will remain.' : confirmReset === 'dsa' ? 'Delete all DSA problems, schedules and revision history? Calendar and Todo will remain.' : 'Delete events, Todo tasks, settings, competitive preferences and contests, and all DSA revision data?'} This cannot be undone.</p><div className="mt-2 flex gap-3"><button type="button" className="text-danger" onClick={() => { void onReset(confirmReset).then(() => { setConfirmReset(null); onClose(); }, (error: unknown) => setMessage(String(error))); }}>Confirm deletion</button><button type="button" onClick={() => setConfirmReset(null)}>Cancel</button></div></div>}
+          {pendingImport && <div className="mt-3 border border-line p-3 text-[12px] text-text-2"><p>Import will replace calendar, Todo and settings. {pendingImport.competitive ? 'Competitive preferences and contests will be restored from this backup.' : 'Existing competitive data will be kept unless you choose full replacement.'} {pendingImport.hasDSA ? `Backup contains ${pendingImport.dsa?.problems.length ?? 0} DSA problems.` : 'Backup has no DSA data; existing DSA problems will be preserved unless you choose full replacement.'}</p>
            <div className="my-2 flex flex-col gap-1"><label><input type="radio" checked={importMode === 'merge'} onChange={() => setImportMode('merge')} /> Merge DSA problems (recommended)</label>{pendingImport.hasDSA && <label><input type="radio" checked={importMode === 'replace'} onChange={() => setImportMode('replace')} /> Replace DSA problems with backup</label>}<label><input type="radio" checked={importMode === 'full'} onChange={() => setImportMode('full')} /> Full replacement (delete DSA data missing from backup)</label></div>
            <div className="flex gap-3"><button type="button" onClick={() => void applyImport()} className="text-text">Confirm import</button><button type="button" onClick={() => setPendingImport(null)}>Cancel</button></div></div>}
         {message ? <p className="mt-2 text-[11px] text-text-3">{message}</p> : null}

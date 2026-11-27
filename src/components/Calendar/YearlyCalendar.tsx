@@ -20,6 +20,7 @@ interface YearlyCalendarProps {
   deadline: string;
   selectedDate: string | null;
   eventDates: Set<string>;
+  contestDates?: Set<string>;
   /** Shift the window by a number of months (positive = forwards). */
   onShiftMonths: (delta: number) => void;
   onSelectDate: (date: Date, anchor: HTMLElement) => void;
@@ -36,6 +37,7 @@ export function YearlyCalendar({
   deadline,
   selectedDate,
   eventDates,
+  contestDates,
   onShiftMonths,
   onSelectDate,
   onFocusDate,
@@ -150,6 +152,7 @@ export function YearlyCalendar({
             deadline={deadline}
             selectedDate={selectedDate}
             eventDates={eventDates}
+            contestDates={contestDates}
             onSelectDate={onSelectDate}
             onNavigate={focusDate}
           />

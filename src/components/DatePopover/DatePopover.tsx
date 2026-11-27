@@ -3,11 +3,13 @@ import { CalendarPlus, Pencil, Trash2 } from 'lucide-react';
 import type { EventItem } from '../../types';
 import { eventTypeLabel } from '../../types';
 import { formatDateWithWeekday } from '../../utils/dates';
+import type { Contest } from '../../features/competitive/types';
 
 interface DatePopoverProps {
   open: boolean;
   date: string | null;
   events: EventItem[];
+  contests?: Record<string, Contest>;
   /** The clicked calendar cell, used to position the popover. */
   anchor: HTMLElement | null;
   onClose: () => void;
@@ -34,6 +36,7 @@ export function DatePopover({
   open,
   date,
   events,
+  contests = {},
   anchor,
   onClose,
   onAdd,
@@ -142,25 +145,25 @@ export function DatePopover({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12.5px] text-text">{event.title}</p>
                 <p className="text-[10px] uppercase tracking-[0.08em] text-text-3">
-                  {eventTypeLabel(event.type)}
+                  {contests[event.id] ? `${contests[event.id]?.platform} · ${new Date(contests[event.id]!.startTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${contests[event.id]?.duration} min` : eventTypeLabel(event.type)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onEdit(event)}
-                aria-label={`Edit ${event.title}`}
+                  aria-label={`${contests[event.id] ? 'View' : 'Edit'} ${event.title}`}
                 className="flex h-6 w-6 items-center justify-center rounded-md text-text-3 transition-colors hover:bg-surface-2 hover:text-text"
               >
                 <Pencil size={12} strokeWidth={1.5} aria-hidden="true" />
               </button>
-              <button
+                {!contests[event.id] && <button
                 type="button"
                 onClick={() => onDelete(event)}
                 aria-label={`Delete ${event.title}`}
                 className="flex h-6 w-6 items-center justify-center rounded-md text-text-3 transition-colors hover:bg-surface-2 hover:text-danger"
               >
                 <Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />
-              </button>
+                </button>}
             </li>
           ))}
         </ul>

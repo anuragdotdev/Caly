@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { importDataFromFile } from './transfer';
+import { emptyCompetitive, KEYS } from '../features/competitive/store';
 
 function fileWith(content: string, name = 'backup.json'): File {
   return new File([content], name, { type: 'application/json' });
@@ -83,5 +84,12 @@ describe('importDataFromFile', () => {
     const result = await importDataFromFile(fileWith(JSON.stringify({ version: 1, events: [], tasks: [],
       dsaVersion: 99, dsaProblems: [] })));
     expect(result.ok).toBe(false);
+  });
+  it('accepts optional competitive data in a version-1 backup', async () => {
+    const state = emptyCompetitive();
+    state.profile.codeforces.categories = ['div3'];
+    const result = await importDataFromFile(fileWith(JSON.stringify({ version: 1, events: [], tasks: [], settings: {},
+      [KEYS.profile]: state.profile, [KEYS.contests]: state.contests, [KEYS.sync]: state.sync })));
+    expect(result.ok && result.backup.competitive?.profile.codeforces.categories).toEqual(['div3']);
   });
 });

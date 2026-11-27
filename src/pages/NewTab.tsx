@@ -26,6 +26,11 @@ import { reorderTasks } from '../services/tasks';
 import type { EventItem, TodoItem } from '../types';
 import { createId } from '../utils/id';
 import { toDateString } from '../utils/dates';
+import { competitiveAction, readRemote } from '../features/competitive/api';
+import { emptyCompetitive, KEYS, type CompetitiveData } from '../features/competitive/store';
+import { contestEvent, visibleContests } from '../features/competitive/calendarView';
+import type { Contest, Preferences } from '../features/competitive/types';
+import { ContestDetailsModal } from '../components/competitive/ContestDetailsModal';
 
 /** How many months are visible at once. */
 const VISIBLE_MONTHS = 3;
@@ -70,6 +75,23 @@ export function NewTab() {
   const [popoverAnchor, setPopoverAnchor] = useState<HTMLElement | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [competitive, setCompetitive] = useState<CompetitiveData>(emptyCompetitive);
+  const [selectedContest, setSelectedContest] = useState<Contest | null>(null);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void readRemote().then((next) => { if (active) setCompetitive(next); }).catch(console.error); };
+    refresh();
+    void competitiveAction<CompetitiveData>('stale').then((next) => { if (active) setCompetitive(next); }).catch(console.error);
+    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && Object.values(KEYS).some((key) => key in changes)) refresh();
+    };
+    if (typeof chrome !== 'undefined') chrome.storage?.onChanged.addListener(listener);
+    return () => { active = false; if (typeof chrome !== 'undefined') chrome.storage?.onChanged.removeListener(listener); };
+  }, []);
+  const action = useCallback(async (name: 'sync' | 'preferences' | 'remove' | 'reimport' | 'resetCalendar' | 'resetAll' | 'import', payload?: unknown) => {
+    const next = await competitiveAction<CompetitiveData>(name, payload);
+    setCompetitive(next);
+  }, []);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
@@ -95,14 +117,15 @@ export function NewTab() {
     [visibleMonth],
   );
 
-  const eventDates = useMemo(
-    () => new Set(data.events.map((event) => event.date)),
-    [data.events],
-  );
+  const contestRecords = useMemo(() => visibleContests(competitive.contests.records), [competitive.contests.records]);
+  const contestLookup = useMemo(() => Object.fromEntries(contestRecords.map((record) => [record.contest.id, record.contest])) as Record<string, Contest>, [contestRecords]);
+  const calendarEvents = useMemo(() => [...data.events, ...contestRecords.map(contestEvent)], [data.events, contestRecords]);
+  const eventDates = useMemo(() => new Set(calendarEvents.map((event) => event.date)), [calendarEvents]);
+  const contestDates = useMemo(() => new Set(contestRecords.map((record) => toDateString(new Date(record.contest.startTime)))), [contestRecords]);
 
   const eventsByDate = useMemo(() => {
     const map = new Map<string, EventItem[]>();
-    for (const event of data.events) {
+    for (const event of calendarEvents) {
       const list = map.get(event.date);
       if (list) list.push(event);
       else map.set(event.date, [event]);
@@ -111,9 +134,12 @@ export function NewTab() {
       list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     }
     return map;
-  }, [data.events]);
+  }, [calendarEvents]);
 
-  const upcomingEvents = useMemo(() => getUpcomingEvents(data.events, today), [data.events, today]);
+  // Preserve the existing five-event limit for personal events while ensuring
+  // imported contests cannot be crowded out by those five entries.
+  const upcomingEvents = useMemo(() => [...getUpcomingEvents(data.events, today), ...contestRecords.map(contestEvent)]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)), [data.events, contestRecords, today]);
 
   const visibleTasks = useMemo(() => {
     if (todoFilter === 'pending') {
@@ -160,11 +186,13 @@ export function NewTab() {
   );
 
   const openEditEvent = useCallback((event: EventItem) => {
+    const contest = contestLookup[event.id];
+    if (contest) { setSelectedContest(contest); setPopoverOpen(false); return; }
     setEditingEvent(event);
     setEventDefaultDate(event.date);
     setEventModalOpen(true);
     setPopoverOpen(false);
-  }, []);
+  }, [contestLookup]);
 
   const handleSaveEvent = useCallback(
     async (draft: EventDraft) => {
@@ -270,15 +298,20 @@ export function NewTab() {
     if (scope === 'all') { await resetAll(); await resetDSA(); }
     else if (scope === 'dsa') await resetDSA();
     else { await appStorage.updateData((current) => ({ ...current, events: [], tasks: [] })); await reload(); }
+    if (scope === 'all') await action('resetAll');
+    else if (scope === 'calendar') await action('resetCalendar');
     await dsa.refresh();
     setSelectedDate(null);
     setPopoverOpen(false);
-  }, [resetAll, reload, dsa]);
+  }, [resetAll, reload, dsa, action]);
 
   const handleImport = async (backup: Backup, mode: 'merge' | 'replace' | 'full') => {
     if (mode === 'full' && !backup.hasDSA) await importDSA(emptyDSA(), 'replace');
     else if (backup.dsa) await importDSA(backup.dsa, mode === 'merge' ? 'merge' : 'replace');
     await appStorage.replaceAll(backup.data);
+    if (backup.competitive) await action('import', { [KEYS.profile]: backup.competitive.profile,
+      [KEYS.contests]: backup.competitive.contests, [KEYS.sync]: backup.competitive.sync });
+    else if (mode === 'full') await action('resetAll');
     await reload();
     await dsa.refresh();
   };
@@ -300,6 +333,7 @@ export function NewTab() {
                 deadline={data.settings.countdownTarget}
                 selectedDate={selectedDate}
                 eventDates={eventDates}
+                contestDates={contestDates}
                 onShiftMonths={handleShiftMonths}
                 onSelectDate={handleSelectDate}
                 onFocusDate={handleFocusDate}
@@ -312,6 +346,7 @@ export function NewTab() {
                 open={popoverOpen}
                 date={selectedDate}
                 events={eventsByDate.get(selectedDate) ?? []}
+                contests={contestLookup}
                 anchor={popoverAnchor}
                 onClose={() => {
                   if (!pendingDelete) setPopoverOpen(false);
@@ -326,6 +361,7 @@ export function NewTab() {
           <div className="grid grid-cols-1 gap-x-8 gap-y-10 border-t border-line-soft pt-8 md:grid-cols-2 lg:grid-cols-3">
             <UpcomingEvents
               events={upcomingEvents}
+              contests={contestLookup}
               onAdd={() => openNewEvent()}
               onSelect={openEditEvent}
               onDelete={(event) => setPendingDelete({ kind: 'event', item: event })}
@@ -389,7 +425,15 @@ export function NewTab() {
         onSave={(patch) => void updateSettings(patch)}
         onImport={handleImport}
         onReset={handleReset}
+        competitive={competitive}
+        onCompetitiveSave={(profile: Preferences) => action('preferences', profile)}
+        onCompetitiveRefresh={() => action('sync')}
+        onCompetitiveReimport={(id: string) => action('reimport', id)}
       />
+
+      <ContestDetailsModal contest={selectedContest} onClose={() => setSelectedContest(null)} onRemove={(id) => {
+        void action('remove', id).then(() => setSelectedContest(null));
+      }} />
 
       {pendingDelete ? (
         <DeleteConfirmation

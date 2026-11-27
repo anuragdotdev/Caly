@@ -33,6 +33,7 @@ interface MonthGridProps {
   deadline: string;
   selectedDate: string | null;
   eventDates: Set<string>;
+  contestDates?: Set<string>;
   onSelectDate: (date: Date, anchor: HTMLElement) => void;
   onNavigate: (date: Date, dayDelta: number) => void;
 }
@@ -46,6 +47,7 @@ export const MonthGrid = memo(function MonthGrid({
   deadline,
   selectedDate,
   eventDates,
+  contestDates,
   onSelectDate,
   onNavigate,
 }: MonthGridProps) {
@@ -114,6 +116,7 @@ export const MonthGrid = memo(function MonthGrid({
                     isSelected={isSelected}
                     isFocusable={dateStr === focusDate}
                     hasEvent={eventDates.has(dateStr)}
+                    hasContest={contestDates?.has(dateStr) ?? false}
                     onSelect={onSelectDate}
                     onKeyDown={(d, event) => {
                       const delta = ARROW_DELTAS[event.key];

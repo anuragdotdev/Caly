@@ -3,15 +3,17 @@ import { DashboardEmptyState, DashboardSectionActions, DashboardSectionHeader } 
 import type { EventItem } from '../../types';
 import { eventTypeLabel } from '../../types';
 import { monthAbbreviation } from '../../utils/dates';
+import type { Contest } from '../../features/competitive/types';
 
 interface UpcomingEventsProps {
   events: EventItem[];
+  contests?: Record<string, Contest>;
   onAdd: () => void;
   onSelect: (event: EventItem) => void;
   onDelete: (event: EventItem) => void;
 }
 
-export function UpcomingEvents({ events, onAdd, onSelect, onDelete }: UpcomingEventsProps) {
+export function UpcomingEvents({ events, contests = {}, onAdd, onSelect, onDelete }: UpcomingEventsProps) {
   return (
     <section id="upcoming-events" aria-labelledby="upcoming-heading" className="min-w-0">
       <DashboardSectionHeader id="upcoming-heading" title="Upcoming" />
@@ -41,18 +43,18 @@ export function UpcomingEvents({ events, onAdd, onSelect, onDelete }: UpcomingEv
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-text">{event.title}</span>
                     <span className="block text-[10px] uppercase tracking-[0.08em] text-text-3">
-                      {eventTypeLabel(event.type)}
+                      {contests[event.id] ? `${contests[event.id]?.platform} · ${new Date(contests[event.id]!.startTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${contests[event.id]?.duration} min` : eventTypeLabel(event.type)}
                     </span>
                   </span>
                 </button>
-                <button
+                {!contests[event.id] && <button
                   type="button"
                   onClick={() => onDelete(event)}
                   aria-label={`Delete ${event.title}`}
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-3 opacity-0 transition-colors hover:bg-surface-2 hover:text-danger focus:opacity-100 group-hover:opacity-100"
                 >
                   <Trash2 size={12} strokeWidth={1.5} aria-hidden="true" />
-                </button>
+                </button>}
               </li>
             );
           })}

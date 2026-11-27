@@ -8,6 +8,7 @@ interface DateCellProps {
   isSelected: boolean;
   isFocusable: boolean;
   hasEvent: boolean;
+  hasContest?: boolean;
   onSelect: (date: Date, anchor: HTMLElement) => void;
   onKeyDown: (date: Date, event: React.KeyboardEvent<HTMLButtonElement>) => void;
 }
@@ -18,6 +19,7 @@ export const DateCell = memo(function DateCell({
   isSelected,
   isFocusable,
   hasEvent,
+  hasContest = false,
   onSelect,
   onKeyDown,
 }: DateCellProps) {
@@ -61,7 +63,7 @@ export const DateCell = memo(function DateCell({
     <button
       type="button"
       data-date={dateStr}
-      aria-label={hasEvent ? `${label}, has events` : label}
+      aria-label={hasContest ? `${label}, has contests` : hasEvent ? `${label}, has events` : label}
       aria-current={phase === 'today' ? 'date' : undefined}
       tabIndex={isFocusable ? 0 : -1}
       onClick={(event) => onSelect(date, event.currentTarget)}
@@ -74,6 +76,7 @@ export const DateCell = memo(function DateCell({
       ].join(' ')}
     >
       {day}
+      {hasContest && <span aria-hidden="true" className="absolute -bottom-0.5 h-1 w-1 rounded-full bg-accent" />}
     </button>
   );
 });

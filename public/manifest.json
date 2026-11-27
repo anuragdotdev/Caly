@@ -7,8 +7,10 @@
     "newtab": "index.html"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
   ],
+  "host_permissions": ["https://codeforces.com/*", "https://www.codechef.com/*"],
   "background": { "service_worker": "assets/background.js" },
   "content_scripts": [{
     "matches": ["https://leetcode.com/problems/*"],

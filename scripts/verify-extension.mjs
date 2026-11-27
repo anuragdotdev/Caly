@@ -6,10 +6,10 @@
  */
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 
-const DIST = process.argv[2] ?? 'C:/Users/hp/Desktop/projects/days-left/dist';
-const PROFILE = 'C:/Users/hp/AppData/Local/Temp/opencode/ext-profile';
+const DIST = process.argv[2] ?? `${process.cwd()}/dist`;
+const PROFILE = mkdtempSync('C:/Users/hp/AppData/Local/Temp/opencode/ext-profile-');
 const PORT = 9340;
 
 if (!existsSync(`${DIST}/manifest.json`)) {
@@ -17,7 +17,6 @@ if (!existsSync(`${DIST}/manifest.json`)) {
   process.exit(1);
 }
 
-rmSync(PROFILE, { recursive: true, force: true });
 
 const chrome = spawn(
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -365,9 +364,9 @@ report.reset = await evaluate(`(async () => {
   await window.__dl.wait(400);
   const modal = document.querySelector('[role="dialog"][aria-label="Settings"]');
   if (!modal) return { error: 'no settings modal' };
-  window.__dl.byText(modal, 'Reset all data').click();
+   window.__dl.byText(modal, 'Reset all Caly data').click();
   await window.__dl.wait(300);
-  window.__dl.byText(modal, 'Confirm').click();
+   window.__dl.byText(modal, 'Confirm deletion').click();
   await window.__dl.wait(700);
   const stored = await chrome.storage.local.get('deadline:data');
   const d = stored['deadline:data'];
@@ -444,6 +443,97 @@ if (!(
   report.upcomingDelete.markerBefore &&
   report.upcomingDelete.calendarMarkerGone
 )) throw new Error(`Upcoming delete failed: ${JSON.stringify(report.upcomingDelete)}`);
+
+// A recorded contest is seeded into the extension's dedicated storage; this
+// checks actual calendar rendering without depending on a live future feed.
+report.competitiveSetup = await evaluate(`(async () => {
+  const date = new Date(); date.setDate(date.getDate() + 2); date.setHours(20, 0, 0, 0);
+  const prefs = { version: 1, codeforces: { all: false, categories: ['div2'] },
+    codechef: { all: false, categories: ['starters'] }, automaticSync: true };
+  const contest = { id: 'codeforces:999999', platform: 'codeforces', name: 'Codeforces Round 999 (Div. 2)',
+    startTime: date.getTime(), duration: 120, url: 'https://codeforces.com/contest/999999',
+    status: 'upcoming', categories: ['div2'], classification: 'known' };
+  await chrome.storage.local.set({ competitiveProfile: prefs,
+    competitiveContests: { version: 1, records: [{ contest, disposition: 'imported' }] },
+    competitiveSyncMetadata: { version: 1, platforms: { codeforces: { unclassified: 0 }, codechef: { unclassified: 0 } } } });
+  return { date: date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') };
+})()`);
+await send('Page.reload', {}, sessionId);
+await sleep(2200);
+report.competitive = await evaluate(`(async () => {
+  const day = document.querySelector('button[data-date="${report.competitiveSetup.date}"]');
+  const indicator = !!day?.querySelector('span.bg-accent');
+  day?.click();
+  await new Promise(r => setTimeout(r, 200));
+  const popover = document.querySelector('[role="dialog"][aria-label^="Events on"]');
+  const view = popover && [...popover.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith('View Codeforces Round'));
+  view?.click();
+  await new Promise(r => setTimeout(r, 200));
+  const modal = document.querySelector('[role="dialog"][aria-label="Contest details"]');
+  const details = !!modal?.textContent.includes('120 minutes') && !!modal?.querySelector('a[href="https://codeforces.com/contest/999999"]');
+  [...modal?.querySelectorAll('button') ?? []].find(b => b.textContent.includes('Remove from calendar'))?.click();
+  await new Promise(r => setTimeout(r, 300));
+  const stored = await chrome.storage.local.get(['competitiveContests', 'deadline:data']);
+  const alarm = await chrome.alarms.get('caly:competitive:daily');
+  let codechefAccess;
+  try { const res = await fetch('https://www.codechef.com/api/list/contests/all');
+    codechefAccess = { status: res.status, structured: !!(await res.json()).future_contests }; }
+  catch (e) { codechefAccess = { error: String(e) }; }
+  let codeforcesAccess;
+  try { const res = await fetch('https://codeforces.com/api/contest.list?gym=false', { signal: AbortSignal.timeout(8000) });
+    const body = await res.json(); codeforcesAccess = { status: res.status, structured: Array.isArray(body.result) }; }
+  catch (e) { codeforcesAccess = { error: String(e) }; }
+  return { indicator, details, removed: stored.competitiveContests.records[0].disposition === 'removed',
+    ordinaryEventsIntact: stored['deadline:data'].events.length > 0,
+    alarmPeriod: alarm?.periodInMinutes, codechefAccess, codeforcesAccess };
+})()`);
+if (!report.competitive.indicator || !report.competitive.details || !report.competitive.removed ||
+  !report.competitive.ordinaryEventsIntact || report.competitive.alarmPeriod !== 1440) {
+  throw new Error(`Competitive extension check failed: ${JSON.stringify(report.competitive)}`);
+}
+report.competitiveManualSync = await evaluate(`(async () => {
+  const response = await chrome.runtime.sendMessage({ type: 'caly:competitive', action: 'sync' });
+  const data = (await chrome.storage.local.get('competitiveContests')).competitiveContests;
+  return { ok: response?.ok, attempted: !!response?.value?.sync?.lastAttempt,
+    removalPersisted: data.records.some(record => record.contest.id === 'codeforces:999999' && record.disposition === 'removed'),
+    platforms: response?.value?.sync?.platforms };
+})()`);
+if (!report.competitiveManualSync.ok || !report.competitiveManualSync.attempted || !report.competitiveManualSync.removalPersisted) {
+  throw new Error(`Competitive manual sync failed: ${JSON.stringify(report.competitiveManualSync)}`);
+}
+
+// A newly selected division must turn an already discovered contest into a
+// calendar entry, including when the user's five personal-event slots are full.
+report.competitiveSelection = await evaluate(`(async () => {
+  const date = new Date(); date.setDate(date.getDate() + 2); date.setHours(19, 0, 0, 0);
+  const contest = { id: 'codeforces:999998', platform: 'codeforces', name: 'Codeforces Round 998 (Div. 3)',
+    startTime: date.getTime(), duration: 120, url: 'https://codeforces.com/contest/999998',
+    status: 'upcoming', categories: ['div3'], classification: 'known' };
+  const data = (await chrome.storage.local.get('competitiveContests')).competitiveContests;
+  await chrome.storage.local.set({ competitiveContests: { ...data, records: [...data.records, { contest, disposition: 'excluded' }] } });
+  document.querySelector('button[aria-label="Open settings"]').click();
+  await new Promise(r => setTimeout(r, 200));
+  const settings = document.querySelector('[role="dialog"][aria-label="Settings"]');
+  const div3 = [...settings.querySelectorAll('label')].find(el => el.textContent.trim() === 'Div. 3');
+  div3?.querySelector('input')?.click();
+  const refresh = [...settings.querySelectorAll('button')].find(el => el.textContent.trim() === 'Refresh now');
+  refresh?.click();
+  let imported = false;
+  for (let i = 0; i < 80; i++) {
+    await new Promise(r => setTimeout(r, 250));
+    imported = (await chrome.storage.local.get('competitiveContests')).competitiveContests.records
+      .some(record => record.contest.id === contest.id && record.disposition === 'imported');
+    if (imported) break;
+  }
+  const prefs = (await chrome.storage.local.get('competitiveProfile')).competitiveProfile;
+  const day = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+  return { imported, saved: prefs.codeforces.categories.includes('div3'),
+    calendar: !!document.querySelector('button[data-date="' + day + '"] span.bg-accent'),
+    upcoming: document.querySelector('#upcoming-events')?.textContent.includes(contest.name) ?? false };
+})()`);
+if (!Object.values(report.competitiveSelection).every(Boolean)) {
+  throw new Error(`Contest selection display failed: ${JSON.stringify(report.competitiveSelection)}`);
+}
 
 report.consoleErrors = consoleErrors;
 
