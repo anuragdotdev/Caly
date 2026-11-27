@@ -21,7 +21,11 @@ export function UpcomingEvents({ events, contests = {}, onAdd, onSelect, onDelet
       {events.length === 0 ? (
         <DashboardEmptyState message="No upcoming events" />
       ) : (
-        <ul className="flex flex-col divide-y divide-line-soft">
+        <ul
+          aria-label="Upcoming events"
+          tabIndex={events.length > 6 ? 0 : undefined}
+          className={`flex flex-col divide-y divide-line-soft ${events.length > 6 ? 'max-h-[360px] overflow-y-auto overscroll-contain' : ''}`}
+        >
           {events.map((event) => {
             const month = Number(event.date.slice(5, 7));
             const day = Number(event.date.slice(8, 10));
